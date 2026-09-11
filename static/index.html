@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Restock Watcher</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <h1>Restock Watcher</h1>
+    <div class="conn"><span id="connDot" class="dot"></span><span id="connLabel">connecting…</span></div>
+  </header>
+
+  <main>
+    <section class="panel" id="addPanel">
+      <h2>Watch a product</h2>
+      <form id="watchForm">
+        <div class="row">
+          <label>What is it?
+            <input type="text" id="f_name" placeholder="e.g. PS5 Slim Disc Console" required maxlength="200" />
+          </label>
+          <label>How many do you want?
+            <input type="number" id="f_qty" value="1" min="1" max="99" required />
+          </label>
+        </div>
+        <label class="full">Product page URL
+          <input type="url" id="f_url" placeholder="https://www.example.com/product/..." required />
+        </label>
+        <div class="row">
+          <label>Check every
+            <select id="f_interval">
+              <option value="10">10 seconds</option>
+              <option value="30" selected>30 seconds</option>
+              <option value="60">1 minute</option>
+              <option value="300">5 minutes</option>
+              <option value="900">15 minutes</option>
+            </select>
+          </label>
+          <label>Checking method
+            <select id="f_mode">
+              <option value="http" selected>Quick check (recommended)</option>
+              <option value="browser">Full browser check (slower, uses your logged-in session)</option>
+            </select>
+          </label>
+        </div>
+
+        <label class="checkbox">
+          <input type="checkbox" id="f_advanced" />
+          Advanced: tell it exactly what to look for (CSS selector) instead of guessing
+        </label>
+
+        <div class="row advanced-fields" id="advancedFields" hidden>
+          <label>CSS selector
+            <input type="text" id="f_selector" placeholder="e.g. #add-to-cart-button" />
+          </label>
+          <label>What counts as "in stock"?
+            <select id="f_expect">
+              <option value="present">Selector is found on the page</option>
+              <option value="absent">Selector is NOT found (e.g. a "sold out" badge)</option>
+              <option value="enabled">Selector is found and not disabled</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="row actions">
+          <button type="button" id="testBtn" class="secondary">Test this page</button>
+          <span id="testResult"></span>
+        </div>
+
+        <div class="row actions">
+          <button type="submit" class="primary">Start watching</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="panel">
+      <h2>Watching <span id="watchCount"></span></h2>
+      <div id="watchList" class="watch-list"></div>
+      <p id="emptyState" class="muted" hidden>Nothing yet - add a product above to start watching it.</p>
+    </section>
+
+    <section class="panel">
+      <h2>Vendor logins</h2>
+      <p class="muted">Log in once per site so the app can open a ready-to-buy, already-signed-in browser window
+        the moment something is in stock. Not required for the quick check method.</p>
+      <div id="vendorList" class="vendor-list"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Notifications</h2>
+      <div class="row">
+        <label class="full">Discord webhook URL (optional)
+          <input type="text" id="s_discord" placeholder="https://discord.com/api/webhooks/..." />
+        </label>
+      </div>
+      <div class="row actions">
+        <button type="button" id="saveSettingsBtn" class="secondary">Save</button>
+        <button type="button" id="testNotifyBtn" class="secondary">Send test notification</button>
+        <span id="settingsResult"></span>
+      </div>
+      <p class="muted">A desktop popup always fires when something is found, whether or not Discord is set up.</p>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
