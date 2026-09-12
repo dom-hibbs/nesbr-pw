@@ -26,7 +26,7 @@ def send_desktop(title: str, message: str) -> Optional[str]:
         from winotify import Notification, audio
 
         toast = Notification(
-            app_id="Restock Watcher",
+            app_id="Never Ending Stuff Buying Robot",
             title=title,
             msg=message,
             duration="long",
@@ -58,10 +58,10 @@ async def notify_stock_found(watch: dict) -> list[str]:
 
 async def send_test_notification() -> list[str]:
     errors = []
-    desktop_err = send_desktop("Restock Watcher", "This is a test notification.")
+    desktop_err = send_desktop("Never Ending Stuff Buying Robot", "This is a test notification.")
     if desktop_err:
         errors.append(desktop_err)
-    discord_err = await send_discord("Restock Watcher: this is a test notification.")
+    discord_err = await send_discord("Never Ending Stuff Buying Robot: this is a test notification.")
     if discord_err:
         errors.append(discord_err)
     return errors

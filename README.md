@@ -1,26 +1,31 @@
-# Restock Watcher
+# Never Ending Stuff Buying Robot
 
 A local app that watches a product page for you and alerts you the instant it's
 back in stock, so you have a real shot at buying it before scalper bots or
 slower shoppers do.
 
-**What it does:** checks a product page on a schedule you choose, and when it
-looks in stock, pops a desktop alert (and a Discord message, if you set one
-up) and opens a browser window - already logged in, if you've logged in to
-that site once - right on the product page so you can click "Add to cart" /
-"Buy" yourself.
+**What it does:** checks a product page on a schedule you choose, in a real,
+visible browser window you can watch. When it looks in stock, it pops a
+desktop alert (and a Discord message, if you set one up), automatically
+clicks the same "Add to cart" element you told it to watch for, and brings a
+browser window - already logged in, if you've logged in to that site once -
+to the product page so you can finish up.
 
-**What it deliberately does NOT do:** click Buy for you, enter payment
-details, or complete checkout automatically. It gets you to the front of the
-line and puts the page in front of you; the purchase is always a real click
+**What it deliberately does NOT do:** enter payment/shipping details or
+complete checkout automatically. It adds the item to your cart and gets you
+to the front of the line; submitting the actual order is always a real click
 from a real person. That keeps it on the right side of most retailers' terms
-of service, instead of being the same kind of bot the scalpers use.
+of service, instead of being the same kind of full auto-checkout bot the
+scalpers use.
 
 ## First-time setup (Windows)
 
-1. Install [Python 3.11+](https://www.python.org/downloads/) if you don't
-   already have it. During install, check the box that says **"Add python.exe
-   to PATH"**.
+1. Install [Python 3.12](https://www.python.org/downloads/release/python-3120/)
+   if you don't already have it. During install, check the box that says
+   **"Add python.exe to PATH"**. (Python 3.12 specifically - some of the
+   packages this app uses don't yet ship ready-to-install builds for very new
+   Python versions like 3.13/3.14, which causes confusing install failures.
+   Having another Python version installed alongside it is fine.)
 2. Double-click **`start.bat`** in this folder.
    - The first run installs everything it needs (a few minutes, one-time).
    - After that, a browser window opens automatically at
@@ -30,40 +35,60 @@ of service, instead of being the same kind of bot the scalpers use.
 
 ## Using it
 
-1. **Watch a product**: paste the product page URL, give it a name, say how
-   many you want, and pick how often to check. Click **"Test this page"**
-   first to make sure it correctly reads the page as in-stock/out-of-stock
-   before saving.
-2. **(Optional) Log in to the vendor**: under "Vendor logins", click
+1. **Find the element to watch**: on the product page, right-click the thing
+   that changes between in-stock/out-of-stock (usually the "Add to cart"
+   button, sometimes a "sold out" badge) and choose **Inspect**. Note its tag
+   name (e.g. `button`) and a stable attribute/value on it (e.g.
+   `data-testid="pdp-add-to-cart-12345"`, or `id="buy-now-button"`). Prefer
+   `id` or `data-*` attributes over `class`, which frameworks often regenerate.
+2. **Watch a product**: paste the product page URL, give it a name, say how
+   many you want, and pick how often to check. Enter the HTML tag (optional)
+   and one or more attribute/value pairs from step 1, and choose what counts
+   as "in stock" - the element being **present** (e.g. the cart button
+   exists), **absent** (e.g. a sold-out badge does *not* exist), or
+   **enabled** (the button exists and isn't disabled). Each attribute can be
+   matched **exactly**, or by **contains** if only part of the value is
+   stable (e.g. a `data-testid` that has a product ID mixed into it, like
+   `pdp-add-to-cart-12345` - matching "contains `add-to-cart`" survives that
+   ID changing on a different product page). Click **"Test this page"**
+   first to confirm it reads correctly before saving.
+3. **(Optional) Log in to the vendor**: under "Vendor logins", click
    **Log in** next to a site - a real browser window opens so you can sign in
    by hand (this app never sees or stores your password, only the cookies
-   Chrome/the site normally keeps). Click **"I'm done"** when you're logged
-   in. This makes the automatic browser window that pops up on a restock
-   already signed in and ready to check out fast. It's optional - watching
-   still works without it.
-3. **(Optional) Discord alerts**: create a Discord webhook (Server Settings ->
+   Firefox/the site normally keeps). Click **"I'm done"** when you're logged
+   in. This makes the browser window that checks and later adds the item to
+   your cart already signed in. It's optional - watching still works without
+   it, though adding to cart obviously requires being logged in on sites that
+   require an account to have a cart.
+4. **(Optional) Discord alerts**: create a Discord webhook (Server Settings ->
    Integrations -> Webhooks -> New Webhook -> Copy URL) and paste it under
    Notifications, then click **Save**. Click **"Send test notification"** to
    confirm both desktop and Discord alerts work.
-4. **When something is found**: you'll get a desktop popup, a sound, and (if
-   configured) a Discord message, and a browser window will jump to the
-   product page for you. That watch pauses itself so it doesn't spam you -
+5. **When something is found**: you'll get a desktop popup, a sound, and (if
+   configured) a Discord message; the matched element gets clicked
+   automatically (e.g. added to your cart) in the same browser window that
+   just checked the page, and a window jumps to the product page for you to
+   finish checkout by hand. That watch pauses itself so it doesn't spam you -
    click **"Got it - resume watching"** to start checking it again (e.g. if
    you want to try for more).
+6. **Editing a watch**: click **Edit** on any watch to change its name, URL,
+   check interval, or what element it matches, without having to delete and
+   re-add it.
 
-## Notes on the checking methods
+## Notes on checking
 
-- **Quick check (recommended)**: fetches the page directly, no browser
-  window, very light on resources. Works for most sites.
-- **Full browser check**: renders the page like a real browser (handles sites
-  that load stock info via JavaScript) and can use your logged-in session for
-  that site. Slower and heavier - use it only if the quick check can't
-  correctly tell in-stock from out-of-stock in your test.
-- **Advanced / CSS selector mode**: if the automatic "look for common
-  in-stock/out-of-stock wording" heuristic gets it wrong on a particular
-  site, turn on "Advanced" and give it a CSS selector (found via your
-  browser's "Inspect Element") to check instead - e.g. "the `#buy-box`
-  element must exist" or "the add-to-cart button must not have `disabled`".
+Every check always renders the page in a real, visible Firefox window
+(never headless) that reuses one browser tab per site, so you can watch it
+work and see anything odd (a CAPTCHA, a block page) for yourself. Each check
+also adds small random pauses and mouse movement so it doesn't behave like a
+perfectly regular script. Aggressive anti-bot sites (Best Buy, for example)
+may still detect and block it regardless - there's no getting around a
+site's bot detection just by being visible.
+
+There's no "guess from the page text" mode - you always tell it exactly
+which HTML element to look for (by tag + attribute/value pairs), which is
+more reliable than guessing and is how the "in stock" click target is known
+precisely enough to click automatically.
 
 ## A word on responsible use
 
@@ -82,7 +107,7 @@ run at scale or resell anything. Please:
 app/                 FastAPI backend
   main.py            HTTP + WebSocket routes
   monitor.py         background scheduler that checks each watch
-  checkers.py         stock-detection logic (heuristic + CSS selector)
+  checkers.py         stock-detection logic (HTML tag/attribute matching)
   browser_manager.py  Playwright persistent browser sessions per vendor
   notifications.py    desktop + Discord alerts
   db.py               SQLite storage

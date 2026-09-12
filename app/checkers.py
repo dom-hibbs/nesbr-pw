@@ -1,49 +1,17 @@
-"""Stock-detection logic. Two independent concerns live here:
+"""Stock-detection logic: render the page with a real browser, then look for
+the exact HTML element the user pointed at (an optional tag name plus one or
+more attribute/value pairs, e.g. id="buy-now-button"), and decide in-stock
+vs. out-of-stock from whether it's present, absent, or enabled. Each
+attribute can require an exact value match or just that the value contains
+a substring (e.g. a data-testid that has a product ID mixed into it)."""
 
-1. How to fetch the page (plain HTTP request vs. a real rendered browser).
-2. How to decide "in stock or not" from what came back (an automatic
-   heuristic that scans page text, or a user-supplied CSS selector rule).
-"""
-
+import re
 from dataclasses import dataclass
 from typing import Optional
 
-import httpx
 from bs4 import BeautifulSoup
 
 from app import browser_manager
-
-USER_AGENT = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
-)
-
-OUT_OF_STOCK_PHRASES = [
-    "out of stock",
-    "out-of-stock",
-    "sold out",
-    "currently unavailable",
-    "temporarily out of stock",
-    "notify me when available",
-    "email me when available",
-    "email when available",
-    "sign up for restock",
-    "restock notification",
-    "unavailable online",
-    "not available",
-    "coming soon",
-    "waitlist",
-]
-
-IN_STOCK_PHRASES = [
-    "add to cart",
-    "add to bag",
-    "add to basket",
-    "buy now",
-    "ship it",
-    "in stock",
-    "available now",
-]
 
 
 @dataclass
@@ -53,39 +21,38 @@ class CheckResult:
     message: str
 
 
-def _visible_text(html: str) -> str:
+def _attrs_filter(attributes: list[dict]) -> dict:
+    attrs = {}
+    for a in attributes:
+        if a.get("match_type") == "contains":
+            # re.escape treats the value as a literal substring, not a
+            # user-supplied regex - this is just how BeautifulSoup does
+            # "contains" matching (it special-cases compiled patterns).
+            attrs[a["attribute"]] = re.compile(re.escape(a["value"]))
+        else:
+            attrs[a["attribute"]] = a["value"]
+    return attrs
+
+
+def _element_check(html: str, tag: Optional[str], attributes: list[dict], expect: str) -> CheckResult:
     soup = BeautifulSoup(html, "html.parser")
-    for tag in soup(["script", "style", "noscript"]):
-        tag.decompose()
-    return soup.get_text(separator=" ").lower()
-
-
-def _auto_heuristic(html: str) -> CheckResult:
-    text = _visible_text(html)
-    for phrase in OUT_OF_STOCK_PHRASES:
-        if phrase in text:
-            return CheckResult(False, True, f"Found phrase: \"{phrase}\"")
-    for phrase in IN_STOCK_PHRASES:
-        if phrase in text:
-            return CheckResult(True, True, f"Found phrase: \"{phrase}\"")
-    return CheckResult(False, False, "Could not find a clear in-stock/out-of-stock signal")
-
-
-def _selector_check(html: str, selector: str, expect: str) -> CheckResult:
-    soup = BeautifulSoup(html, "html.parser")
-    matches = soup.select(selector)
+    attrs = _attrs_filter(attributes)
+    try:
+        matches = soup.find_all(name=tag, attrs=attrs)
+    except Exception as exc:  # noqa: BLE001 - a bad attribute name is a config error, not a crash
+        return CheckResult(False, False, f"Could not match that element: {exc}")
 
     if expect == "present":
         found = len(matches) > 0
-        return CheckResult(found, True, f"Selector matched {len(matches)} element(s)" if found else "Selector did not match")
+        return CheckResult(found, True, f"Matched {len(matches)} element(s)" if found else "No matching element found")
 
     if expect == "absent":
         found = len(matches) == 0
-        return CheckResult(found, True, "Selector did not match (treated as in stock)" if found else f"Selector matched {len(matches)} element(s) (treated as out of stock)")
+        return CheckResult(found, True, "No matching element found (treated as in stock)" if found else f"Matched {len(matches)} element(s) (treated as out of stock)")
 
     if expect == "enabled":
         if not matches:
-            return CheckResult(False, True, "Selector did not match any element")
+            return CheckResult(False, True, "No matching element found")
         el = matches[0]
         is_disabled = el.has_attr("disabled") or "disabled" in (el.get("class") or []) or el.get("aria-disabled") == "true"
         return CheckResult(not is_disabled, True, "Element is enabled" if not is_disabled else "Element is disabled")
@@ -94,25 +61,17 @@ def _selector_check(html: str, selector: str, expect: str) -> CheckResult:
 
 
 def evaluate_html(html: str, watch: dict) -> CheckResult:
-    if watch.get("detection_mode") == "selector" and watch.get("selector"):
-        return _selector_check(html, watch["selector"], watch.get("selector_expect") or "present")
-    return _auto_heuristic(html)
-
-
-async def fetch_http(url: str) -> str:
-    headers = {"User-Agent": USER_AGENT, "Accept-Language": "en-US,en;q=0.9"}
-    async with httpx.AsyncClient(headers=headers, follow_redirects=True, timeout=20) as client:
-        resp = await client.get(url)
-        resp.raise_for_status()
-        return resp.text
+    return _element_check(
+        html,
+        watch.get("match_tag"),
+        watch.get("match_attributes") or [],
+        watch.get("match_expect") or "present",
+    )
 
 
 async def check_stock(watch: dict) -> CheckResult:
     try:
-        if watch.get("monitor_mode") == "browser":
-            html = await browser_manager.fetch_rendered_html(watch["domain"], watch["url"])
-        else:
-            html = await fetch_http(watch["url"])
+        html = await browser_manager.fetch_rendered_html(watch["domain"], watch["url"])
     except Exception as exc:  # noqa: BLE001 - surfaced to the UI as the watch's status
         return CheckResult(False, False, f"Error checking page: {exc}")
 

@@ -1,5 +1,6 @@
 const state = {
   watches: new Map(), // id -> watch
+  editingId: null,
 };
 
 // ---- helpers ----
@@ -28,7 +29,7 @@ function timeAgo(unixSeconds) {
 function showToast(message, isError = false) {
   const toast = document.getElementById("toast");
   toast.textContent = message;
-  toast.style.background = isError ? "#dc2626" : "#16a34a";
+  toast.style.background = isError ? "#ff5a5f" : "#52c25a";
   toast.hidden = false;
   clearTimeout(showToast._t);
   showToast._t = setTimeout(() => { toast.hidden = true; }, 6000);
@@ -53,7 +54,68 @@ function beep() {
   } catch (e) { /* audio not available, ignore */ }
 }
 
+function escapeHtml(str) {
+  return String(str ?? "").replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  }[c]));
+}
+function escapeAttr(str) { return escapeHtml(str); }
+
+// ---- attribute-row editor (shared by the add form and the edit modal) ----
+
+function addAttrRow(container, attribute = "", value = "", matchType = "exact") {
+  const row = document.createElement("div");
+  row.className = "attr-row";
+  row.innerHTML = `
+    <input type="text" class="attr-name" placeholder="attribute (e.g. id, data-testid)" />
+    <select class="attr-match-type">
+      <option value="exact">is exactly</option>
+      <option value="contains">contains</option>
+    </select>
+    <input type="text" class="attr-value" placeholder="value (e.g. buy-now-button)" />
+    <button type="button" class="small secondary remove-attr" title="Remove">✕</button>
+  `;
+  row.querySelector(".attr-name").value = attribute;
+  row.querySelector(".attr-value").value = value;
+  row.querySelector(".attr-match-type").value = matchType;
+  row.querySelector(".remove-attr").addEventListener("click", () => {
+    if (container.children.length > 1) row.remove();
+  });
+  container.appendChild(row);
+}
+
+function readAttrRows(container) {
+  return Array.from(container.querySelectorAll(".attr-row"))
+    .map((row) => ({
+      attribute: row.querySelector(".attr-name").value.trim(),
+      value: row.querySelector(".attr-value").value.trim(),
+      match_type: row.querySelector(".attr-match-type").value,
+    }))
+    .filter((a) => a.attribute && a.value);
+}
+
+function resetAttrRows(container, attributes) {
+  container.innerHTML = "";
+  if (attributes && attributes.length) {
+    for (const a of attributes) addAttrRow(container, a.attribute, a.value, a.match_type || "exact");
+  } else {
+    addAttrRow(container);
+  }
+}
+
+document.getElementById("f_addAttr").addEventListener("click", () => addAttrRow(document.getElementById("f_attrRows")));
+document.getElementById("e_addAttr").addEventListener("click", () => addAttrRow(document.getElementById("e_attrRows")));
+resetAttrRows(document.getElementById("f_attrRows"));
+
 // ---- watches ----
+
+function matcherSummary(w) {
+  const tag = w.match_tag || "any tag";
+  const attrs = (w.match_attributes || [])
+    .map((a) => (a.match_type === "contains" ? `${a.attribute}*="${a.value}"` : `${a.attribute}="${a.value}"`))
+    .join(" ");
+  return `${tag}${attrs ? " " + attrs : ""} - ${w.match_expect}`;
+}
 
 function watchCardHtml(w) {
   const statusLabel = w.status === "found" ? "FOUND!" : w.status === "paused" ? "Paused" : "Watching";
@@ -75,6 +137,7 @@ function watchCardHtml(w) {
       <div class="watch-main">
         <div class="watch-title">${escapeHtml(w.name)} <span class="badge ${w.status}">${statusLabel}</span></div>
         <div class="watch-sub">${escapeHtml(w.domain)} · wants ${w.desired_quantity} · every ${w.check_interval_seconds}s · <a href="${escapeAttr(w.url)}" target="_blank" rel="noopener">open page</a></div>
+        <div class="watch-sub">Matching: <code>${escapeHtml(matcherSummary(w))}</code></div>
         <div class="watch-result">${escapeHtml(resultText)} <span class="muted">(${timeAgo(w.last_checked)})</span></div>
       </div>
       <div class="watch-actions">
@@ -84,19 +147,13 @@ function watchCardHtml(w) {
           ${resetBtn}
         </div>
         <div class="row">
+          <button class="small secondary" data-action="edit">Edit</button>
           <button class="small secondary" data-action="delete">Delete</button>
         </div>
       </div>
     </div>
   `;
 }
-
-function escapeHtml(str) {
-  return String(str ?? "").replace(/[&<>"']/g, (c) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-  }[c]));
-}
-function escapeAttr(str) { return escapeHtml(str); }
 
 function renderWatches() {
   const list = Array.from(state.watches.values()).sort((a, b) => b.created_at - a.created_at);
@@ -122,6 +179,7 @@ document.getElementById("watchList").addEventListener("click", async (e) => {
     if (action === "pause") await api(`/api/watches/${id}`, { method: "PUT", body: JSON.stringify({ status: "paused" }) });
     if (action === "resume") await api(`/api/watches/${id}`, { method: "PUT", body: JSON.stringify({ status: "active" }) });
     if (action === "reset") await api(`/api/watches/${id}/reset`, { method: "POST" });
+    if (action === "edit") { openEditModal(state.watches.get(id)); return; }
     if (action === "delete") {
       if (!confirm("Stop and delete this watch?")) return;
       await api(`/api/watches/${id}`, { method: "DELETE" });
@@ -142,22 +200,15 @@ document.getElementById("watchList").addEventListener("click", async (e) => {
 
 // ---- add watch form ----
 
-const advancedCheckbox = document.getElementById("f_advanced");
-advancedCheckbox.addEventListener("change", () => {
-  document.getElementById("advancedFields").hidden = !advancedCheckbox.checked;
-});
-
 function readForm() {
-  const advanced = advancedCheckbox.checked;
   return {
     name: document.getElementById("f_name").value.trim(),
     url: document.getElementById("f_url").value.trim(),
     desired_quantity: Number(document.getElementById("f_qty").value) || 1,
     check_interval_seconds: Number(document.getElementById("f_interval").value),
-    monitor_mode: document.getElementById("f_mode").value,
-    detection_mode: advanced ? "selector" : "auto",
-    selector: advanced ? document.getElementById("f_selector").value.trim() : null,
-    selector_expect: advanced ? document.getElementById("f_expect").value : null,
+    match_tag: document.getElementById("f_tag").value.trim() || null,
+    match_attributes: readAttrRows(document.getElementById("f_attrRows")),
+    match_expect: document.getElementById("f_expect").value,
   };
 }
 
@@ -165,9 +216,10 @@ document.getElementById("watchForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
     const payload = readForm();
+    if (!payload.match_attributes.length) { showToast("Add at least one attribute to match on.", true); return; }
     await api("/api/watches", { method: "POST", body: JSON.stringify(payload) });
     e.target.reset();
-    document.getElementById("advancedFields").hidden = true;
+    resetAttrRows(document.getElementById("f_attrRows"));
     document.getElementById("testResult").textContent = "";
     await loadWatches();
     showToast("Now watching that page.");
@@ -181,20 +233,90 @@ document.getElementById("testBtn").addEventListener("click", async () => {
   try {
     const form = readForm();
     if (!form.url) { showToast("Enter a URL first.", true); return; }
+    if (!form.match_attributes.length) { showToast("Add at least one attribute to match on.", true); return; }
     resultEl.textContent = "Checking…";
     const result = await api("/api/test-check", {
       method: "POST",
       body: JSON.stringify({
         url: form.url,
-        monitor_mode: form.monitor_mode,
-        detection_mode: form.detection_mode,
-        selector: form.selector,
-        selector_expect: form.selector_expect,
+        match_tag: form.match_tag,
+        match_attributes: form.match_attributes,
+        match_expect: form.match_expect,
       }),
     });
     resultEl.textContent = `${result.in_stock ? "✅ Looks IN STOCK" : "⬜ Looks out of stock"} - ${result.message}`;
   } catch (err) {
     resultEl.textContent = `Error: ${err.message}`;
+  }
+});
+
+// ---- edit modal ----
+
+function openEditModal(w) {
+  state.editingId = w.id;
+  document.getElementById("e_name").value = w.name;
+  document.getElementById("e_url").value = w.url;
+  document.getElementById("e_qty").value = w.desired_quantity;
+  document.getElementById("e_interval").value = String(w.check_interval_seconds);
+  document.getElementById("e_tag").value = w.match_tag || "";
+  document.getElementById("e_expect").value = w.match_expect;
+  resetAttrRows(document.getElementById("e_attrRows"), w.match_attributes);
+  document.getElementById("editTestResult").textContent = "";
+  document.getElementById("editModal").hidden = false;
+}
+
+function closeEditModal() {
+  state.editingId = null;
+  document.getElementById("editModal").hidden = true;
+}
+
+function readEditForm() {
+  return {
+    name: document.getElementById("e_name").value.trim(),
+    url: document.getElementById("e_url").value.trim(),
+    desired_quantity: Number(document.getElementById("e_qty").value) || 1,
+    check_interval_seconds: Number(document.getElementById("e_interval").value),
+    match_tag: document.getElementById("e_tag").value.trim() || null,
+    match_attributes: readAttrRows(document.getElementById("e_attrRows")),
+    match_expect: document.getElementById("e_expect").value,
+  };
+}
+
+document.getElementById("editCancelBtn").addEventListener("click", closeEditModal);
+
+document.getElementById("editTestBtn").addEventListener("click", async () => {
+  const resultEl = document.getElementById("editTestResult");
+  try {
+    const form = readEditForm();
+    if (!form.match_attributes.length) { showToast("Add at least one attribute to match on.", true); return; }
+    resultEl.textContent = "Checking…";
+    const result = await api("/api/test-check", {
+      method: "POST",
+      body: JSON.stringify({
+        url: form.url,
+        match_tag: form.match_tag,
+        match_attributes: form.match_attributes,
+        match_expect: form.match_expect,
+      }),
+    });
+    resultEl.textContent = `${result.in_stock ? "✅ Looks IN STOCK" : "⬜ Looks out of stock"} - ${result.message}`;
+  } catch (err) {
+    resultEl.textContent = `Error: ${err.message}`;
+  }
+});
+
+document.getElementById("editForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (state.editingId == null) return;
+  try {
+    const payload = readEditForm();
+    if (!payload.match_attributes.length) { showToast("Add at least one attribute to match on.", true); return; }
+    await api(`/api/watches/${state.editingId}`, { method: "PUT", body: JSON.stringify(payload) });
+    closeEditModal();
+    await loadWatches();
+    showToast("Watch updated.");
+  } catch (err) {
+    showToast(err.message, true);
   }
 });
 

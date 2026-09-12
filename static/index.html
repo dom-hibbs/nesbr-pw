@@ -3,12 +3,15 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Restock Watcher</title>
+  <title>Never Ending Stuff Buying Robot</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
   <header class="topbar">
-    <h1>Restock Watcher</h1>
+    <h1>🍬 Never Ending Stuff Buying Robot</h1>
     <div class="conn"><span id="connDot" class="dot"></span><span id="connLabel">connecting…</span></div>
   </header>
 
@@ -27,41 +30,35 @@
         <label class="full">Product page URL
           <input type="url" id="f_url" placeholder="https://www.example.com/product/..." required />
         </label>
-        <div class="row">
-          <label>Check every
-            <select id="f_interval">
-              <option value="10">10 seconds</option>
-              <option value="30" selected>30 seconds</option>
-              <option value="60">1 minute</option>
-              <option value="300">5 minutes</option>
-              <option value="900">15 minutes</option>
-            </select>
-          </label>
-          <label>Checking method
-            <select id="f_mode">
-              <option value="http" selected>Quick check (recommended)</option>
-              <option value="browser">Full browser check (slower, uses your logged-in session)</option>
-            </select>
-          </label>
-        </div>
-
-        <label class="checkbox">
-          <input type="checkbox" id="f_advanced" />
-          Advanced: tell it exactly what to look for (CSS selector) instead of guessing
+        <label>Check every
+          <select id="f_interval">
+            <option value="10">10 seconds</option>
+            <option value="30" selected>30 seconds</option>
+            <option value="60">1 minute</option>
+            <option value="300">5 minutes</option>
+            <option value="900">15 minutes</option>
+          </select>
         </label>
 
-        <div class="row advanced-fields" id="advancedFields" hidden>
-          <label>CSS selector
-            <input type="text" id="f_selector" placeholder="e.g. #add-to-cart-button" />
-          </label>
-          <label>What counts as "in stock"?
-            <select id="f_expect">
-              <option value="present">Selector is found on the page</option>
-              <option value="absent">Selector is NOT found (e.g. a "sold out" badge)</option>
-              <option value="enabled">Selector is found and not disabled</option>
-            </select>
-          </label>
+        <p class="muted">Every check opens a real, visible browser window - always. Inspect the page yourself
+          (right-click the button or label → Inspect) and tell it exactly which HTML element to look for below.</p>
+
+        <label>HTML tag (optional)
+          <input type="text" id="f_tag" placeholder="e.g. button - leave blank to match any tag" />
+        </label>
+        <label class="full">Match these attributes
+          <div class="attr-rows" id="f_attrRows"></div>
+        </label>
+        <div class="row actions">
+          <button type="button" class="small secondary" id="f_addAttr">+ Add another attribute</button>
         </div>
+        <label>What counts as "in stock"?
+          <select id="f_expect">
+            <option value="present">Element is found on the page (e.g. an "Add to cart" button)</option>
+            <option value="absent">Element is NOT found (e.g. a "sold out" badge)</option>
+            <option value="enabled">Element is found and not disabled</option>
+          </select>
+        </label>
 
         <div class="row actions">
           <button type="button" id="testBtn" class="secondary">Test this page</button>
@@ -82,8 +79,8 @@
 
     <section class="panel">
       <h2>Vendor logins</h2>
-      <p class="muted">Log in once per site so the app can open a ready-to-buy, already-signed-in browser window
-        the moment something is in stock. Not required for the quick check method.</p>
+      <p class="muted">Log in once per site so the app can use your signed-in session while checking, and can add
+        the item to your cart in a browser you're already logged into the moment it's back in stock.</p>
       <div id="vendorList" class="vendor-list"></div>
     </section>
 
@@ -102,6 +99,61 @@
       <p class="muted">A desktop popup always fires when something is found, whether or not Discord is set up.</p>
     </section>
   </main>
+
+  <div id="editModal" class="modal-overlay" hidden>
+    <div class="modal">
+      <h2>Edit watch</h2>
+      <form id="editForm">
+        <div class="row">
+          <label>What is it?
+            <input type="text" id="e_name" required maxlength="200" />
+          </label>
+          <label>How many do you want?
+            <input type="number" id="e_qty" min="1" max="99" required />
+          </label>
+        </div>
+        <label class="full">Product page URL
+          <input type="url" id="e_url" required />
+        </label>
+        <label>Check every
+          <select id="e_interval">
+            <option value="10">10 seconds</option>
+            <option value="30">30 seconds</option>
+            <option value="60">1 minute</option>
+            <option value="300">5 minutes</option>
+            <option value="900">15 minutes</option>
+          </select>
+        </label>
+
+        <label>HTML tag (optional)
+          <input type="text" id="e_tag" placeholder="e.g. button - leave blank to match any tag" />
+        </label>
+        <label class="full">Match these attributes
+          <div class="attr-rows" id="e_attrRows"></div>
+        </label>
+        <div class="row actions">
+          <button type="button" class="small secondary" id="e_addAttr">+ Add another attribute</button>
+        </div>
+        <label>What counts as "in stock"?
+          <select id="e_expect">
+            <option value="present">Element is found on the page (e.g. an "Add to cart" button)</option>
+            <option value="absent">Element is NOT found (e.g. a "sold out" badge)</option>
+            <option value="enabled">Element is found and not disabled</option>
+          </select>
+        </label>
+
+        <div class="row actions">
+          <button type="button" id="editTestBtn" class="secondary">Test this page</button>
+          <span id="editTestResult"></span>
+        </div>
+
+        <div class="row actions">
+          <button type="button" id="editCancelBtn" class="secondary">Cancel</button>
+          <button type="submit" class="primary">Save changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <div id="toast" class="toast" hidden></div>
 

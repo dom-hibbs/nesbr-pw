@@ -4,6 +4,7 @@ watch list and hands each due watch off to its own asyncio task, so a slow
 check on one product never delays the others."""
 
 import asyncio
+import random
 import time
 
 from app import browser_manager, checkers, db, notifications, ws
@@ -49,7 +50,10 @@ async def _tick() -> None:
             continue
         due_at = _next_check_at.get(wid, 0)
         if now >= due_at:
-            _next_check_at[wid] = now + max(watch["check_interval_seconds"], 5)
+            interval = max(watch["check_interval_seconds"], 5)
+            # A little random jitter so checks don't land at machine-precise
+            # intervals, which is itself a signal bot-detection looks for.
+            _next_check_at[wid] = now + interval + random.uniform(0, min(5, interval * 0.2))
             asyncio.create_task(_check_one(watch))
 
 
@@ -64,7 +68,17 @@ async def _check_one(watch: dict) -> None:
         await ws.manager.broadcast({"type": "watch_update", "watch": db.get_watch(wid)})
 
         if found:
-            errors = await notifications.notify_stock_found(watch)
+            errors = []
+            # Only auto-click when the matched element is the actionable one
+            # (e.g. an "Add to cart" button) - in "absent" mode the watch is
+            # matching something like a "sold out" badge, not a button.
+            if watch.get("match_expect") in ("present", "enabled"):
+                clicked, click_message = await browser_manager.click_matched_element(
+                    watch["domain"], watch.get("match_tag"), watch.get("match_attributes") or []
+                )
+                if not clicked:
+                    errors.append(click_message)
+            errors += await notifications.notify_stock_found(watch)
             try:
                 await browser_manager.open_purchase_window(watch["domain"], watch["url"])
             except Exception as exc:  # noqa: BLE001

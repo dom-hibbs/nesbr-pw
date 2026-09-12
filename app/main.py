@@ -32,7 +32,7 @@ async def lifespan(app: FastAPI):
     await browser_manager.shutdown()
 
 
-app = FastAPI(title="Restock Watcher", lifespan=lifespan)
+app = FastAPI(title="Never Ending Stuff Buying Robot", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
@@ -103,10 +103,9 @@ async def api_test_check(payload: schemas.TestCheckRequest):
     fake_watch = {
         "url": payload.url,
         "domain": _domain_of(payload.url),
-        "monitor_mode": payload.monitor_mode,
-        "detection_mode": payload.detection_mode,
-        "selector": payload.selector,
-        "selector_expect": payload.selector_expect,
+        "match_tag": payload.match_tag,
+        "match_attributes": [a.model_dump() for a in payload.match_attributes],
+        "match_expect": payload.match_expect,
     }
     result = await monitor.check_now(fake_watch)
     return {"in_stock": result.in_stock, "confident": result.confident, "message": result.message}
