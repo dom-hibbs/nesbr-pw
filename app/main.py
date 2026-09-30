@@ -7,7 +7,7 @@ from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import browser_manager, db, monitor, notifications, schemas, ws
+from app import browser_manager, db, monitor, notifications, schemas, shutdown_hooks, ws
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
@@ -24,6 +24,7 @@ async def lifespan(app: FastAPI):
     global _monitor_task
     db.init_db()
     await browser_manager.startup()
+    shutdown_hooks.install(asyncio.get_running_loop(), browser_manager.shutdown)
     _monitor_task = asyncio.create_task(monitor.run_forever())
     yield
     monitor.stop()
@@ -135,14 +136,14 @@ async def api_vendor_login(domain: str):
 
 @app.post("/api/vendors/{domain}/login/done")
 async def api_vendor_login_done(domain: str):
-    await browser_manager.close_headed_window(domain)
+    await browser_manager.login_done(domain)
     db.set_vendor_login(domain, True)
     return {"ok": True}
 
 
 @app.post("/api/vendors/{domain}/close-window")
 async def api_vendor_close_window(domain: str):
-    await browser_manager.close_headed_window(domain)
+    await browser_manager.close_tab(domain)
     return {"ok": True}
 
 

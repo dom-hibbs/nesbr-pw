@@ -245,6 +245,55 @@ button.small { padding: 8px 14px; font-size: 12px; border-width: 2px; box-shadow
 }
 .watch-actions .row { margin: 0; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
 
+.watch-card.off .watch-main { opacity: 0.55; }
+
+.watch-toggle {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+  font-family: var(--heading-font);
+  font-weight: 700;
+  font-size: 13px;
+}
+.watch-toggle input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.watch-toggle .switch {
+  position: relative;
+  width: 44px;
+  height: 24px;
+  flex-shrink: 0;
+  border: 2px solid var(--border);
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 1px 1px 0 rgba(27, 27, 47, 0.25);
+  transition: background 0.15s;
+}
+.watch-toggle .switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--border);
+  border-radius: 50%;
+  background: var(--gray-bg);
+  box-sizing: border-box;
+  transition: transform 0.15s, background 0.15s;
+}
+.watch-toggle input:checked + .switch { background: var(--teal); }
+.watch-toggle input:checked + .switch::after { transform: translateX(20px); background: #fff; }
+.watch-toggle input:focus-visible + .switch { outline: 3px solid var(--sky-deep); outline-offset: 2px; }
+.watch-toggle input:disabled + .switch { opacity: 0.6; }
+.watch-toggle-label { min-width: 22px; }
+
 .vendor-list { display: flex; flex-direction: column; gap: 10px; }
 .vendor-row {
   display: flex;

@@ -41,6 +41,10 @@ def reset_schedule(watch_id: int) -> None:
 
 
 async def _tick() -> None:
+    # Every check runs in the person's open browser - until it's open (or
+    # after it's closed), hold off instead of failing every watch.
+    if not browser_manager.is_connected():
+        return
     now = time.time()
     for watch in db.list_watches():
         if watch["status"] != "active":
@@ -62,8 +66,14 @@ async def _check_one(watch: dict) -> None:
     _in_flight.add(wid)
     try:
         result = await checkers.check_stock(watch)
-        found = result.in_stock and result.confident
-        new_status = "found" if found else "active"
+        # A check takes a few seconds - re-read the watch so one that was
+        # turned off (or deleted) meanwhile stays that way, instead of this
+        # result switching it back on or firing its in-stock actions.
+        current = db.get_watch(wid)
+        if current is None:
+            return
+        found = result.in_stock and result.confident and current["status"] != "paused"
+        new_status = "paused" if current["status"] == "paused" else ("found" if found else "active")
         db.record_check_result(wid, new_status, result.message)
         await ws.manager.broadcast({"type": "watch_update", "watch": db.get_watch(wid)})
 

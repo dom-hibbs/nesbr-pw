@@ -1,6 +1,9 @@
 """Ways to get a human's attention. Every channel is best-effort: a failure
 in one (e.g. no Discord webhook configured) must never stop the others."""
 
+import shutil
+import subprocess
+import sys
 from typing import Optional
 
 import httpx
@@ -23,19 +26,50 @@ async def send_discord(message: str) -> Optional[str]:
 
 def send_desktop(title: str, message: str) -> Optional[str]:
     try:
-        from winotify import Notification, audio
-
-        toast = Notification(
-            app_id="Never Ending Stuff Buying Robot",
-            title=title,
-            msg=message,
-            duration="long",
-        )
-        toast.set_audio(audio.LoopingAlarm2, loop=False)
-        toast.show()
+        if sys.platform == "win32":
+            _send_desktop_windows(title, message)
+        elif sys.platform == "darwin":
+            _send_desktop_macos(title, message)
+        else:
+            _send_desktop_linux(title, message)
         return None
     except Exception as exc:  # noqa: BLE001
         return f"Desktop notification failed: {exc}"
+
+
+def _send_desktop_windows(title: str, message: str) -> None:
+    from winotify import Notification, audio
+
+    toast = Notification(
+        app_id="Never Ending Stuff Buying Robot",
+        title=title,
+        msg=message,
+        duration="long",
+    )
+    toast.set_audio(audio.LoopingAlarm2, loop=False)
+    toast.show()
+
+
+def _send_desktop_macos(title: str, message: str) -> None:
+    # osascript ships with macOS, so no extra package/permission beyond the
+    # one-time "allow notifications" prompt the OS shows the first time.
+    def _escape(text: str) -> str:
+        return text.replace("\\", "\\\\").replace('"', '\\"')
+
+    script = (
+        f'display notification "{_escape(message)}" '
+        f'with title "{_escape(title)}" sound name "Glass"'
+    )
+    subprocess.run(["osascript", "-e", script], check=True, capture_output=True)
+
+
+def _send_desktop_linux(title: str, message: str) -> None:
+    if shutil.which("notify-send") is None:
+        raise RuntimeError(
+            "notify-send not found - install libnotify (e.g. 'apt install "
+            "libnotify-bin'), or rely on Discord alerts instead"
+        )
+    subprocess.run(["notify-send", title, message], check=True, capture_output=True)
 
 
 async def notify_stock_found(watch: dict) -> list[str]:

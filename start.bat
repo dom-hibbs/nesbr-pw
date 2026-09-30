@@ -43,20 +43,13 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo Downloading the browser Never Ending Stuff Buying Robot uses (first run only)...
-python -m playwright install firefox >> "%LOGFILE%" 2>&1
-if errorlevel 1 (
-    echo.
-    echo FAILED to download the browser component. Full details were saved to %LOGFILE%
-    echo Showing the last 40 lines below:
-    echo.
-    powershell -NoProfile -Command "Get-Content '%LOGFILE%' -Tail 40"
-    pause
-    exit /b 1
-)
+rem The app works in your own Edge/Chrome, which you open yourself through
+rem this shortcut - it needs no separate browser download.
+call open-browser.bat --make-shortcut >> "%LOGFILE%" 2>&1
 
-echo Starting Never Ending Stuff Buying Robot - your browser will open in a few seconds...
-start "" powershell -NoProfile -WindowStyle Hidden -Command "Start-Sleep -Seconds 3; Start-Process 'http://127.0.0.1:8000'"
+echo Starting Never Ending Stuff Buying Robot...
+echo If you haven't already, open its browser by double-clicking
+echo "Restock Watcher Browser" on your desktop (or open-browser.bat in this folder).
 
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 

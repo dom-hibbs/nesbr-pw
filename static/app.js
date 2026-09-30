@@ -118,22 +118,26 @@ function matcherSummary(w) {
 }
 
 function watchCardHtml(w) {
-  const statusLabel = w.status === "found" ? "FOUND!" : w.status === "paused" ? "Paused" : "Watching";
+  const on = w.status !== "paused";
+  const statusLabel = w.status === "found" ? "FOUND!" : on ? "Watching" : "Off";
   const resultText = w.last_result || "Waiting for first check…";
-  const foundClass = w.status === "found" ? "found" : "";
+  const stateClass = w.status === "found" ? "found" : on ? "" : "off";
 
-  const pauseResumeBtn = w.status === "paused"
-    ? `<button class="small secondary" data-action="resume">Resume</button>`
-    : w.status === "active"
-      ? `<button class="small secondary" data-action="pause">Pause</button>`
-      : "";
+  // Turning a watch off keeps it (and its settings) but stops checking it;
+  // turning it back on starts checking again right away.
+  const toggle = `
+    <label class="watch-toggle" title="${on ? "Turn off - stop checking without deleting" : "Turn on - start checking again"}">
+      <input type="checkbox" data-action="toggle" ${on ? "checked" : ""}>
+      <span class="switch" aria-hidden="true"></span>
+      <span class="watch-toggle-label">${on ? "On" : "Off"}</span>
+    </label>`;
 
   const resetBtn = w.status === "found"
     ? `<button class="small primary" data-action="reset">Got it - resume watching</button>`
     : "";
 
   return `
-    <div class="watch-card ${foundClass}" data-id="${w.id}">
+    <div class="watch-card ${stateClass}" data-id="${w.id}">
       <div class="watch-main">
         <div class="watch-title">${escapeHtml(w.name)} <span class="badge ${w.status}">${statusLabel}</span></div>
         <div class="watch-sub">${escapeHtml(w.domain)} · wants ${w.desired_quantity} · every ${w.check_interval_seconds}s · <a href="${escapeAttr(w.url)}" target="_blank" rel="noopener">open page</a></div>
@@ -141,9 +145,9 @@ function watchCardHtml(w) {
         <div class="watch-result">${escapeHtml(resultText)} <span class="muted">(${timeAgo(w.last_checked)})</span></div>
       </div>
       <div class="watch-actions">
+        ${toggle}
         <div class="row">
           <button class="small secondary" data-action="check-now">Check now</button>
-          ${pauseResumeBtn}
           ${resetBtn}
         </div>
         <div class="row">
@@ -176,8 +180,6 @@ document.getElementById("watchList").addEventListener("click", async (e) => {
   const id = Number(card.dataset.id);
   const action = btn.dataset.action;
   try {
-    if (action === "pause") await api(`/api/watches/${id}`, { method: "PUT", body: JSON.stringify({ status: "paused" }) });
-    if (action === "resume") await api(`/api/watches/${id}`, { method: "PUT", body: JSON.stringify({ status: "active" }) });
     if (action === "reset") await api(`/api/watches/${id}/reset`, { method: "POST" });
     if (action === "edit") { openEditModal(state.watches.get(id)); return; }
     if (action === "delete") {
@@ -196,6 +198,22 @@ document.getElementById("watchList").addEventListener("click", async (e) => {
   } catch (err) {
     showToast(err.message, true);
   }
+});
+
+document.getElementById("watchList").addEventListener("change", async (e) => {
+  const input = e.target.closest("input[data-action='toggle']");
+  if (!input) return;
+  const id = Number(input.closest(".watch-card").dataset.id);
+  input.disabled = true;
+  try {
+    await api(`/api/watches/${id}`, {
+      method: "PUT",
+      body: JSON.stringify({ status: input.checked ? "active" : "paused" }),
+    });
+  } catch (err) {
+    showToast(err.message, true);
+  }
+  await loadWatches();
 });
 
 // ---- add watch form ----
